@@ -9,6 +9,7 @@ from .dto import (
     DEFAULT_TOOL_HOST,
     DEFAULT_TOOL_PORT,
     DEFAULT_TOOL_TAG,
+    OPENTOOL_VERSION,
     HostType,
     JsonRPCHttpRequestBody,
     JsonRPCHttpResponseBody,
@@ -29,6 +30,7 @@ from .model.schema import Schema, SchemaReferenceResolver, SchemaResolver, Schem
 from .model.server import ServerConfig
 
 __all__ = [
+    "OPENTOOL_VERSION",
     "HostType",
     "Version",
     "JsonRPCHttpRequestBody",

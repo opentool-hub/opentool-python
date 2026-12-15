@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+OPENTOOL_VERSION = "2.0.0"
 JSONRPC_VERSION = "2.0"
 LOAD_METADATA_NOT_FOUND_CODE = "TOOL_NOT_FOUND"
 LOAD_METADATA_NOT_FOUND_MESSAGE = "Tool metadata not found"
@@ -44,7 +45,7 @@ class JsonRPCHttpRequestBody:
     def from_json(cls, data: dict[str, Any]) -> "JsonRPCHttpRequestBody":
         method, request_id = data["method"], data["id"]
         params = data.get("params")
-        version = data.get("jsonrpc", JSONRPC_VERSION)
+        version = data.get("jsonrpc")
         if not isinstance(method, str) or not isinstance(request_id, str):
             raise ValueError("method and id must be strings")
         if params is not None and not isinstance(params, dict):
@@ -90,12 +91,11 @@ class JsonRPCHttpResponseBody:
             if isinstance(error_data, dict)
             else None
         )
-        return cls(
-            result=data.get("result") or {},
-            id=str(data.get("id", "")),
-            error=error,
-            jsonrpc=str(data.get("jsonrpc", JSONRPC_VERSION)),
-        )
+        if not isinstance(data.get("result"), dict) or not isinstance(data.get("id"), str):
+            raise ValueError("Expected an object result and a string id")
+        if not isinstance(data.get("jsonrpc"), str):
+            raise ValueError("Expected a JSON-RPC version string")
+        return cls(result=data["result"], id=data["id"], error=error, jsonrpc=data["jsonrpc"])
 
     def to_json(self) -> dict[str, Any]:
         payload: dict[str, Any] = {

@@ -14,8 +14,12 @@ class Return:
 
     @classmethod
     def from_json(cls, data: dict[str, Any], *, schema_resolver: SchemaResolver | None = None) -> "Return":
+        if not isinstance(data.get("name"), str):
+            raise ValueError("name: expected a string")
+        if data.get("description") is not None and not isinstance(data["description"], str):
+            raise ValueError("description: expected a string")
         return cls(
-            name=str(data["name"]),
+            name=data["name"],
             schema=Schema.from_json(data["schema"], resolver=schema_resolver),
             description=data.get("description"),
         )

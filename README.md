@@ -1,8 +1,12 @@
 # OpenTool SDK for Python
 
-English | [中文](README-zh_CN.md)
+English · [中文](https://github.com/opentool-hub/opentool-python/blob/main/README-zh_CN.md) · [GitHub](https://github.com/opentool-hub/opentool-python)
 
 OpenTool SDK for Python provides the core building blocks to host or consume OpenTool-compatible tools in Python: an HTTP/JSON-RPC server runtime, an HTTP client with unary + SSE streaming calls, and a JSON schema loader. This project is designed to align with [opentool-dart](https://github.com/opentool-hub/opentool-dart) so multi-language SDK behavior stays consistent.
+
+## Upgrading to 0.2.0
+
+Use `"opentool": "2.0.0"` in tool descriptions. The server accepts chunked HTTP requests from Dart and writes SSE frames with real line breaks. Use string request IDs and object results. Handle exceptions from `load()` for invalid documents, failed authentication and network errors. Only a 404 with `TOOL_NOT_FOUND` returns `None`.
 
 ## Library Entrypoints
 
@@ -27,7 +31,7 @@ OpenTool SDK for Python provides the core building blocks to host or consume Ope
 Install from PyPI:
 
 ```sh
-python -m pip install opentool-python
+python -m pip install --upgrade opentool-python==0.2.0
 ```
 
 Install as editable package in local development:
@@ -105,7 +109,9 @@ client.stream_call(
     lambda event, tool_return: print(event, tool_return.result),
 )
 
-print(client.load().to_json())
+metadata = client.load()
+if metadata is not None:
+    print(metadata.to_json())
 print(client.stop().to_json())
 ```
 
@@ -158,6 +164,6 @@ PYTHONPATH=src python example/server.py
 PYTHONPATH=src python example/client.py
 ```
 
-## Compatibility Note
+## Protocol version
 
-This Python SDK is currently a baseline implementation focused on API shape and protocol compatibility with `opentool-dart`.
+OpenTool 2.0.0 introduces `/streamCall`. Use `"opentool": "2.0.0"` in documents and `"jsonrpc": "2.0"` in calls. Only HTTP 404 with code `TOOL_NOT_FOUND` makes `load()` return `None`.

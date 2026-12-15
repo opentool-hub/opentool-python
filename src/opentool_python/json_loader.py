@@ -14,10 +14,11 @@ class OpenToolJsonLoader:
 
     def load(self, json_string: str) -> OpenTool:
         opentool_map = json.loads(json_string)
-        self.schemas_json = opentool_map.get("schemas")
-        return OpenTool.from_json(
+        tool = OpenTool.from_json(
             opentool_map, schema_reference_resolver=self.schema_reference_resolver
         )
+        self.schemas_json = opentool_map.get("schemas")
+        return tool
 
     def load_from_file(self, json_path: str) -> OpenTool:
         return self.load(Path(json_path).read_text(encoding="utf-8"))

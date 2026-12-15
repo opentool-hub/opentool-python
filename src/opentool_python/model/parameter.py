@@ -15,11 +15,15 @@ class Parameter:
 
     @classmethod
     def from_json(cls, data: dict[str, Any], *, schema_resolver: SchemaResolver | None = None) -> "Parameter":
+        if not isinstance(data.get("name"), str):
+            raise ValueError("name: expected a string")
+        if data.get("description") is not None and not isinstance(data["description"], str):
+            raise ValueError("description: expected a string")
         required = data.get("required")
         if required is not None and not isinstance(required, bool):
             raise ValueError("required: expected a boolean")
         return cls(
-            name=str(data["name"]),
+            name=data["name"],
             schema=Schema.from_json(data["schema"], resolver=schema_resolver),
             required=required if required is not None else False,
             description=data.get("description"),

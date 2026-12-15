@@ -5,8 +5,9 @@ import threading
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from http import HTTPStatus
+from http.client import HTTPMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, BinaryIO
 from urllib.parse import urlparse
 
 from ..dto import (
@@ -32,6 +33,47 @@ from ..tool.model import EventType
 from .cli_arguments import CliArguments
 from .cli_tool import CliTool
 from .exceptions import InvalidJsonPayloadException, JsonParseException, ServerException
+
+
+def _request_body(headers: HTTPMessage, stream: BinaryIO) -> bytes:
+    """Read fixed-size JSON or a chunked body as sent by Dart's streaming client."""
+    lengths = headers.get_all("Content-Length", [])
+    encodings = headers.get_all("Transfer-Encoding", [])
+    if not encodings:
+        if len(lengths) != 1 or not lengths[0].isdecimal():
+            raise ValueError("Expected one Content-Length")
+        size = int(lengths[0])
+        body = stream.read(size)
+        if len(body) != size:
+            raise ValueError("Incomplete request body")
+        return body
+    if lengths or len(encodings) != 1 or encodings[0].strip().lower() != "chunked":
+        raise ValueError("Invalid request framing")
+
+    def read_line() -> bytes:
+        line = stream.readline(8192)
+        if not line.endswith(b"\r\n"):
+            raise ValueError("Invalid chunk line")
+        return line[:-2]
+
+    body = bytearray()
+    while True:
+        token = read_line().partition(b";")[0]
+        if not token or any(c not in b"0123456789abcdefABCDEF" for c in token):
+            raise ValueError("Invalid chunk size")
+        size = int(token, 16)
+        if not size:
+            while read_line():  # Discard optional trailer headers.
+                pass
+            return bytes(body)
+        while size:
+            chunk = stream.read(min(size, 65536))
+            if not chunk:
+                raise ValueError("Incomplete chunk")
+            body.extend(chunk)
+            size -= len(chunk)
+        if stream.read(2) != b"\r\n":
+            raise ValueError("Invalid chunk delimiter")
 
 
 class Server(ABC):
@@ -138,7 +180,7 @@ class OpenToolServer(Server):
                         HTTPStatus.BAD_REQUEST,
                         _json_parse_error_response(
                             JsonParseException(message=str(exc)),
-                            id=str(payload.get("id", "")),
+                            id=str(payload["id"]) if payload.get("id") is not None else None,
                         ),
                     )
                     return
@@ -174,7 +216,7 @@ class OpenToolServer(Server):
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Cache-Control", "no-cache, no-store")
-                self.send_header("Connection", "close")
+                self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
 
                 self._push_data(EventType.START, json.dumps({EventType.START: body.method}))
@@ -209,6 +251,8 @@ class OpenToolServer(Server):
                 else:
                     if not failed:
                         self._push_data(EventType.DONE, json.dumps({EventType.DONE: body.method}))
+                self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
 
             def _handle_stop(self) -> None:
                 try:
@@ -230,12 +274,10 @@ class OpenToolServer(Server):
                 if "application/json" not in content_type:
                     return HTTPStatus.BAD_REQUEST, {"error": "Content-Type must be application/json"}
 
-                content_length = int(self.headers.get("Content-Length", "0"))
-                body = self.rfile.read(content_length).decode("utf-8") if content_length > 0 else ""
-
                 try:
-                    payload = json.loads(body)
-                except json.JSONDecodeError as exc:
+                    payload = json.loads(_request_body(self.headers, self.rfile).decode("utf-8"))
+                except (ValueError, OverflowError) as exc:
+                    self.close_connection = True
                     return (
                         HTTPStatus.BAD_REQUEST,
                         _json_parse_error_response(JsonParseException(message=str(exc))),
@@ -270,7 +312,7 @@ class OpenToolServer(Server):
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Cache-Control", "no-cache")
-                self.send_header("Connection", "keep-alive")
+                self.send_header("Connection", "close" if self.close_connection else "keep-alive")
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
                 self.wfile.write(payload)
@@ -284,8 +326,8 @@ class OpenToolServer(Server):
                 self.wfile.write(payload)
 
             def _push_data(self, event_type: str, data_string: str) -> None:
-                payload = f"event:{event_type}\\ndata:{data_string}\\n\\n".encode("utf-8")
-                self.wfile.write(payload)
+                payload = f"event:{event_type}\ndata:{data_string}\n\n".encode("utf-8")
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(payload), payload))
                 self.wfile.flush()
 
         self._server = ThreadingHTTPServer((self.host, self.port), Handler)

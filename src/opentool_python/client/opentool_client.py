@@ -26,6 +26,10 @@ from .exceptions import (
 )
 
 
+class _MetadataNotFound(Exception):
+    pass
+
+
 class Client(ABC):
     @abstractmethod
     def version(self) -> Version:
@@ -113,6 +117,8 @@ class OpenToolClient(Client):
             elif event_name == EventType.DONE:
                 break
             elif event_name in (EventType.DATA, EventType.ERROR):
+                if event_name == EventType.ERROR and "error" not in event_data:
+                    raise OpenToolServerCallException(str(event_data.get("message", event_data)))
                 response_body = JsonRPCHttpResponseBody.from_json(event_data)
                 if response_body.error is not None:
                     raise OpenToolServerCallException(response_body.error.message)
@@ -165,10 +171,9 @@ class OpenToolClient(Client):
             raise OpenToolServerNoAccessException() from exc
 
     def load(self) -> OpenTool | None:
-        data = self._request_json("GET", "/load")
-        if data.get("code") == LOAD_METADATA_NOT_FOUND_CODE or (
-            data.get("code") == 404 and data.get("message") == "Json Parser NOT implement"
-        ):
+        try:
+            data = self._request_json("GET", "/load")
+        except _MetadataNotFound:
             return None
         return OpenTool.from_json(data, schema_reference_resolver=self.schema_reference_resolver)
 
@@ -199,7 +204,10 @@ class OpenToolClient(Client):
         try:
             with request.urlopen(req, timeout=20) as response:
                 payload = response.read().decode("utf-8")
-                return json.loads(payload) if payload else {}
+                value = json.loads(payload)
+                if not isinstance(value, dict):
+                    raise ValueError(f"{path}: expected a JSON object")
+                return value
         except error.HTTPError as exc:
             if exc.code == 401:
                 raise OpenToolServerUnauthorizedException() from exc
@@ -210,7 +218,7 @@ class OpenToolClient(Client):
                 except json.JSONDecodeError:
                     data = None
                 if isinstance(data, dict) and data.get("code") == LOAD_METADATA_NOT_FOUND_CODE:
-                    return data
+                    raise _MetadataNotFound from exc
             raise OpenToolServerCallException(f"HTTP {exc.code} {message}") from exc
         except (socket.timeout, error.URLError) as exc:
             raise OpenToolServerNoAccessException() from exc

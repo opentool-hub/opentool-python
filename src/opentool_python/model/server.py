@@ -11,7 +11,11 @@ class ServerConfig:
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> "ServerConfig":
-        return cls(url=str(data["url"]), description=data.get("description"))
+        if not isinstance(data.get("url"), str):
+            raise ValueError("url: expected a string")
+        if data.get("description") is not None and not isinstance(data["description"], str):
+            raise ValueError("description: expected a string")
+        return cls(url=data["url"], description=data.get("description"))
 
     def to_json(self) -> dict[str, Any]:
         payload: dict[str, Any] = {"url": self.url}

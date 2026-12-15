@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opentool-python"
-version = "0.1.0"
-description = "Python SDK for OpenTool-compatible clients and servers"
+version = "0.2.0"
+description = "OpenTool 2.0.0 client and server for Python with SSE streaming and JSON Schema validation"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [
@@ -22,6 +22,7 @@ dependencies = ["jsonschema[format]>=4.22,<5", "referencing>=0.30,<1"]
 [project.urls]
 Repository = "https://github.com/opentool-hub/opentool-python"
 Issues = "https://github.com/opentool-hub/opentool-python/issues"
+Specification = "https://github.com/opentool-hub/opentool-spec"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

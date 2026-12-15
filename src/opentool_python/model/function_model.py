@@ -18,6 +18,9 @@ class FunctionModel:
 
     @classmethod
     def from_json(cls, data: dict[str, Any], *, schema_resolver: SchemaResolver | None = None) -> "FunctionModel":
+        for key in ("name", "description",):
+            if not isinstance(data.get(key), str):
+                raise ValueError(f"{key}: expected a string")
         parameters = data["parameters"]
         if not isinstance(parameters, list) or any(not isinstance(item, dict) for item in parameters):
             raise ValueError("parameters: expected an array of objects")
@@ -37,8 +40,8 @@ class FunctionModel:
             }
 
         return cls(
-            name=str(data["name"]),
-            description=str(data["description"]),
+            name=data["name"],
+            description=data["description"],
             parameters=[
                 Parameter.from_json(item, schema_resolver=schema_resolver)
                 for item in parameters

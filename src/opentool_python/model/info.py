@@ -12,9 +12,14 @@ class Info:
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> "Info":
+        for key in ("title", "version",):
+            if not isinstance(data.get(key), str):
+                raise ValueError(f"{key}: expected a string")
+        if data.get("description") is not None and not isinstance(data["description"], str):
+            raise ValueError("description: expected a string")
         return cls(
-            title=str(data["title"]),
-            version=str(data["version"]),
+            title=data["title"],
+            version=data["version"],
             description=data.get("description"),
         )
 
